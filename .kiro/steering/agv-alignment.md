@@ -74,7 +74,10 @@ Stepper node (one-shot): ARMED -> MOVING -> IDLE -> HOMING -> exit.
 - Hardware can't be tested in the sandbox. Test logic with stubbed
   `rclpy`/`lgpio` and say clearly that it hasn't run on the Pi.
 
+## Resolved
+- X motor not turning: fixed, both axes drive correctly.
+- Marker size: the user now uses a 50 mm ArUco marker (ID 1), which detects
+  well in the working range. Don't suggest changing marker size.
+
 ## Open items
-- X motor not turning was reported earlier and never resolved (GPIO17 pulse
-  test pending).
-- Marker is 25 mm. ~50 mm is recommended for 150-300 mm range.
+- None currently.
