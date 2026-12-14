@@ -79,5 +79,27 @@ Stepper node (one-shot): ARMED -> MOVING -> IDLE -> HOMING -> exit.
 - Marker size: the user now uses a 50 mm ArUco marker (ID 1), which detects
   well in the working range. Don't suggest changing marker size.
 
+## Laser fine-alignment stage (stage 2, closed loop)
+Added on branch `laser-fine-align`. Optional fine stage that runs AFTER the
+camera coarse stage centres the head.
+- Target: 5× BPW34 photodiode cross (U/D/L/R + centre C) on the STATIONARY
+  charging station, read by an ESP32 (WEMOS/LOLIN32 Lite, classic WROOM).
+  Firmware: `esp32/laser_cross/laser_cross.ino`. BPW34 wiring: cathode->3V3,
+  anode->(ADC pin + R_load->GND); ADC1 pins U=36 D=39 L=34 R=35 C=32.
+  The BPW34s read saturated/flat (direction, not fine mm), so the design is
+  DISCRETE direction + a centre-diode LOCK, not an mm offset.
+- Link: Bluetooth Classic SPP, device name "LaserCross", NMEA-style frame
+  `$LA,seq,ms,mx,my,lock,U,D,L,R,C*hh` at ~20 Hz. Pi binds it to /dev/rfcomm0.
+- Pi node: `laser_fine_align_node.py` — closed loop, one small step burst per
+  fresh frame, SAME pins/steps-per-mm/±70mm clamp as gpio_stepper_node, with a
+  signal-loss watchdog that halts the motors. SIGUSR1/`~/home` returns to (0,0)
+  and exits (same convention as gpio_stepper_node). Launch:
+  `laser_fine_align.launch.py`. Setup/pairing: `BLUETOOTH_SETUP.md`.
+- Only ONE stepper node drives the GPIO at a time (coarse OR fine).
+- Not tested on hardware/Bluetooth yet: parser/checksum, direction+invert,
+  travel clamp and homing were unit-tested with stubbed rclpy/lgpio/serial.
+
 ## Open items
-- None currently.
+- Bench-test the BPW34 cross + ESP32 Bluetooth link on the Pi; tune
+  LIT_THRESHOLD and confirm per-axis invert. Consider a diffuser over the cross
+  to remove dead zones between diodes.

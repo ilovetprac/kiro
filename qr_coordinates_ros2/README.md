@@ -216,3 +216,34 @@ values over USB serial. The detection node needs no changes.
 > Uses the depth stream — on a Pi 4B this needs adequate power (powered USB 3.0
 > hub). IR+depth draws less than RGB+depth, so it may work where RGB+depth did
 > not. See TROUBLESHOOTING_PI.md.
+
+## Laser fine-alignment stage (closed loop, Bluetooth)
+
+After the camera coarse stage (`agv_align.launch.py`) centres the head to within
+a few mm, an optional **fine stage** drives it to sub-mm centring using a
+5-element laser photodiode cross on the **stationary charging station**.
+
+- The cross (5× BPW34 in a plus: U/D/L/R + a centre element) runs on an ESP32
+  (WEMOS/LOLIN32 Lite) that streams a discrete correction over **Bluetooth
+  Classic (SPP)**. The centre element is a dedicated LOCK confirmation, which a
+  plain 4-quadrant detector cannot provide.
+- `laser_fine_align_node` reads that link and closes the loop on the **same**
+  X/Y slides and BCM pins as `gpio_stepper_node` (X STEP 17/DIR 27,
+  Y STEP 22/DIR 23, 1600 steps/mm, ±70 mm clamp). One small step burst per
+  fresh sensor frame → no open-loop overshoot. A signal-loss watchdog halts the
+  motors if the link drops.
+
+Firmware: `esp32/laser_cross/laser_cross.ino`.
+Pi setup + pairing: `BLUETOOTH_SETUP.md`.
+
+```bash
+# after the camera stage has finished and the slides are centred:
+ros2 launch qr_coordinates_ros2 laser_fine_align.launch.py
+```
+
+Topics: `/laser_fine_align_node/correction` (Vector3: x,y step intent, z=1 when
+locked), `/laser_fine_align_node/locked` (Bool), `/laser_fine_align_node/status`
+(String). Enter in the `run.sh` terminal, or publishing `std_msgs/Empty` to
+`/laser_fine_align_node/home`, returns the slides to (0,0) and exits.
+
+> Run only ONE stepper node at a time (coarse OR fine): both drive the same pins.
