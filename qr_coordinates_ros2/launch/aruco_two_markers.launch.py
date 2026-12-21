@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""
+Launch the D435 (infra1 IR + depth aligned to infra1) and the two-marker ArUco
+node, which prints live X/Y/Z (mm) for TWO markers and the measured 3D distance
+between them vs the real distance you provide.
+
+Usage:
+    ros2 launch qr_coordinates_ros2 aruco_two_markers.launch.py \
+        real_distance_mm:=200.0
+
+Options:
+    aruco_dictionary:=DICT_4X4_250     # match your markers (4x4 inner grid)
+    id_a:=1 id_b:=2                    # the two marker IDs you are using
+    real_distance_mm:=200.0            # REAL distance between markers, mm
+    emitter_enabled:=1                 # IR projector ON (1) / OFF (0)
+    start_camera:=false                # if the camera is already running
+
+NOTE: uses the DEPTH stream. On a Pi 4B give the D435 adequate power (powered
+USB 3.0 hub) or it may brown out — see TROUBLESHOOTING_PI.md.
+"""
+
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+
+
+def generate_launch_description():
+    start_camera = LaunchConfiguration("start_camera")
+    aruco_dictionary = LaunchConfiguration("aruco_dictionary")
+    emitter_enabled = LaunchConfiguration("emitter_enabled")
+
+    declare_start_camera = DeclareLaunchArgument(
+        "start_camera", default_value="true",
+        description="Also start the realsense2_camera driver.")
+    declare_aruco_dict = DeclareLaunchArgument(
+        "aruco_dictionary", default_value="DICT_4X4_250",
+        description="ArUco dictionary of your markers (4x4 inner grid).")
+    declare_id_a = DeclareLaunchArgument(
+        "id_a", default_value="1",
+        description="First marker ID to track (marker A).")
+    declare_id_b = DeclareLaunchArgument(
+        "id_b", default_value="2",
+        description="Second marker ID to track (marker B).")
+    declare_real_distance = DeclareLaunchArgument(
+        "real_distance_mm", default_value="0.0",
+        description="REAL distance between the two markers' centers, in mm "
+                    "(you measure this once). 0 = disable the error readout.")
+    declare_emitter = DeclareLaunchArgument(
+        "emitter_enabled", default_value="1",
+        description="IR projector: 0 = OFF (cleaner ArUco), 1 = ON.")
+    declare_preset = DeclareLaunchArgument(
+        "depth_preset", default_value="High Accuracy",
+        description="D400 depth visual preset. 'High Accuracy' gives fewer but "
+                    "more trustworthy depth pixels.")
+
+    realsense_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([
+                FindPackageShare("realsense2_camera"),
+                "launch", "rs_launch.py",
+            ])
+        ),
+        condition=IfCondition(start_camera),
+        launch_arguments={
+            "align_depth.enable": "true",
+            "enable_depth": "true",
+            "enable_infra1": "true",
+            "enable_infra2": "false",
+            "enable_color": "false",
+            "depth_module.emitter_enabled": emitter_enabled,
+            "depth_module.preset": LaunchConfiguration("depth_preset"),
+            "depth_module.depth_profile": "640,480,30",
+            "depth_module.infra_profile": "640,480,30",
+            "enable_gyro": "false",
+            "enable_accel": "false",
+            "enable_sync": "false",
+            "initial_reset": "false",
+            "log_level": "error",
+        }.items(),
+    )
+
+    node = Node(
+        package="qr_coordinates_ros2",
+        executable="aruco_two_markers_node",
+        name="aruco_two_markers_node",
+        output="screen",
+        emulate_tty=True,
+        parameters=[{
+            "aruco_dictionary": aruco_dictionary,
+            "id_a": LaunchConfiguration("id_a"),
+            "id_b": LaunchConfiguration("id_b"),
+            "real_distance_mm": LaunchConfiguration("real_distance_mm"),
+            "ir_topic": "/camera/camera/infra1/image_rect_raw",
+            "depth_topic": "/camera/camera/depth/image_rect_raw",
+            "camera_info_topic": "/camera/camera/infra1/camera_info",
+        }],
+    )
+
+    return LaunchDescription([
+        declare_start_camera,
+        declare_aruco_dict,
+        declare_id_a,
+        declare_id_b,
+        declare_real_distance,
+        declare_emitter,
+        declare_preset,
+        realsense_launch,
+        node,
+    ])

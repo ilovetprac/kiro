@@ -10,6 +10,46 @@ Intel RealSense **D435** and **publishes** each marker's **X, Y, Z position
 
 Built and tuned for a **Raspberry Pi 4B (4GB) / Ubuntu 22.04 / ROS 2 Humble**.
 
+## Two-marker range mapping (`aruco_two_markers_node`)
+
+Finds the camera's usable **detection envelope**. Mount the D435 on one box and
+two ArUco markers (two different IDs) on another, facing each other. At a given
+distance, slide the camera left/right until the markers drop out; that is the
+horizontal limit at that distance. Pull the camera further back and repeat until
+the markers can no longer be detected.
+
+The node tracks **both** markers at once and prints, live, for each one:
+whether it is `SEEN`/`LOST`, its X/Y/Z in mm, and its **horizontal angle** off
+the optical axis (`+` = right). When both are seen it also prints the measured
+3D distance between them (compared against the real distance you pass in) and
+two running records: the **farthest Z** and the **widest angle** at which both
+markers were still detected.
+
+```bash
+# id_a/id_b = your two marker IDs; real_distance_mm = the measured gap between
+# their centers (used only for the accuracy readout, not for X/Y/Z).
+ros2 launch qr_coordinates_ros2 aruco_two_markers.launch.py \
+    aruco_dictionary:=DICT_4X4_250 id_a:=1 id_b:=2 real_distance_mm:=200.0
+```
+
+Example line (two markers seen, 200 mm apart):
+
+```
+ID 1: SEEN  X: -102.0 Y:  +3.0 Z: 1500.0 mm  ang:-11.0deg  |  ID 2: SEEN  X:+98.0 Y:+2.0 Z:1500.0 mm  ang:+9.5deg  |  dist:  201.3 (real:200 err:+1.3) mm
+    BOTH:YES  MAX both-seen -> Z: 1500.0 mm  |ang|:11.0deg
+```
+
+At the far edge of range the markers often still detect (`SEEN`) while depth
+returns no value; the node then prints `no depth` for X/Y/Z but keeps the
+horizontal **angle**, so you can still read the left/right sweep limit. Watch
+the `MAX both-seen` line: its `Z` is the farthest distance and `|ang|` the
+widest off-axis angle at which both markers held — that is your envelope.
+
+Topics (under `/aruco_two_markers_node/`): `marker_a/point`, `marker_b/point`
+(PointStamped, m); `marker_a/xy_mm`, `marker_b/xy_mm` (Point, mm);
+`distance_mm`, `distance_error_mm`, `max_range_mm` (Float32); `both_detected`
+(Bool); `info` (String, the printed line).
+
 ## ArUco dictionary
 
 Set the `aruco_dictionary` param/arg to match your markers (default
