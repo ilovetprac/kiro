@@ -411,50 +411,42 @@ class ArucoTwoMarkersNode(Node):
         return {"detected": True, "xyz": xyz, "angle_deg": angle_deg}
 
     def _print_latest(self):
-        """Print each marker's detection status, X/Y/Z, horizontal angle, and
-        the running range-envelope records (max Z and widest angle where BOTH
-        were seen)."""
+        """Print detection status of each marker, then the position of the
+        MIDPOINT between the two markers relative to the camera center:
+          X = horizontal offset (LEFT / RIGHT),
+          Y = vertical offset (UP / DOWN),
+          Z = distance from the camera (how far away).
+        X/Y/Z are shown only when BOTH markers have a valid depth reading."""
         a = self._res_a
         b = self._res_b
 
-        def fmt(mid, r):
-            if r is None:
-                return f"ID {mid}: LOST          (not detected)"
-            ang = r["angle_deg"]
-            if r["xyz"] is None:
-                # Detected but no depth (typical at the far edge of range).
-                return (f"ID {mid}: SEEN  X:   -    Y:   -    "
-                        f"Z:   - (no depth)  ang:{ang:+5.1f}deg")
-            x, y, z = r["xyz"]
-            return (f"ID {mid}: SEEN  X:{x * 1000:+7.1f} Y:{y * 1000:+7.1f} "
-                    f"Z:{z * 1000:7.1f} mm  ang:{ang:+5.1f}deg")
+        det5 = "DETECTED" if a is not None else "not detected"
+        det7 = "DETECTED" if b is not None else "not detected"
+        status = (f"Marker {self._id_a}: {det5}   "
+                  f"Marker {self._id_b}: {det7}")
 
-        line_a = fmt(self._id_a, a)
-        line_b = fmt(self._id_b, b)
-
-        both = a is not None and b is not None
-        if both and a["xyz"] is not None and b["xyz"] is not None:
+        both_depth = (a is not None and b is not None
+                      and a["xyz"] is not None and b["xyz"] is not None)
+        if both_depth:
             ax, ay, az = a["xyz"]
             bx, by, bz = b["xyz"]
-            dist_mm = float(np.sqrt((ax - bx) ** 2 +
-                                    (ay - by) ** 2 +
-                                    (az - bz) ** 2)) * 1000.0
-            if self._real_mm > 0.0:
-                err = dist_mm - self._real_mm
-                dist_part = (f"dist:{dist_mm:7.1f} (real:{self._real_mm:.0f} "
-                             f"err:{err:+.1f}) mm")
-            else:
-                dist_part = f"dist:{dist_mm:7.1f} mm"
-        elif both:
-            dist_part = "dist: --- (both seen, no depth) ---"
+            # Midpoint of the two markers = "center of both markers".
+            mx = 0.5 * (ax + bx)      # meters, + = right of camera center
+            my = 0.5 * (ay + by)      # meters, + = above camera center
+            mz = 0.5 * (az + bz)      # meters, distance from camera
+            x_mm, y_mm, z_mm = mx * 1000.0, my * 1000.0, mz * 1000.0
+
+            h_dir = "RIGHT" if x_mm >= 0 else "LEFT "
+            v_dir = "UP   " if y_mm >= 0 else "DOWN "
+            pos = (f"X: {abs(x_mm):7.1f} mm {h_dir} of center   "
+                   f"Y: {abs(y_mm):7.1f} mm {v_dir} of center   "
+                   f"Z: {z_mm:7.1f} mm away")
+        elif a is not None and b is not None:
+            pos = "X/Y/Z: --- (both markers seen, but no depth) ---"
         else:
-            dist_part = "dist: --- (need BOTH markers) ---"
+            pos = "X/Y/Z: --- (need BOTH markers) ---"
 
-        envelope = (f"MAX both-seen -> Z:{self._max_range_m * 1000:7.1f} mm  "
-                    f"|ang|:{self._max_abs_angle_deg:4.1f}deg")
-
-        line = (f"{line_a}  |  {line_b}  |  {dist_part}\n"
-                f"    BOTH:{'YES' if both else 'no ':>3}  {envelope}")
+        line = status + "\n    " + pos
         # Print to stdout (survives run.sh's stderr redirect) and the logger.
         print(line, flush=True)
         self.get_logger().info(line)
