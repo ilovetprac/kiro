@@ -29,6 +29,7 @@ setup(
     entry_points={
         "console_scripts": [
             "aruco_ir_depth_node = qr_coordinates_ros2.aruco_ir_depth_node:main",
+            "aruco_two_markers_node = qr_coordinates_ros2.aruco_two_markers_node:main",
             "gpio_stepper_node = qr_coordinates_ros2.gpio_stepper_node:main",
             "laser_fine_align_node = qr_coordinates_ros2.laser_fine_align_node:main",
         ],
