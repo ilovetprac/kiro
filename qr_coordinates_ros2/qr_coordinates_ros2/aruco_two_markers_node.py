@@ -68,7 +68,7 @@ Publishes:
   ~/info               std_msgs/String             one readable line (both + dist)
 
 Parameters:
-  aruco_dictionary   ArUco dictionary name (default DICT_4X4_250)
+  aruco_dictionary   ArUco dictionary name (default DICT_4X4_50)
   id_a / id_b        the two marker IDs to track (default 1 and 2)
   real_distance_mm   REAL distance between the two markers in mm (you measure
                      this once and pass it in; used only for the error readout)
@@ -134,7 +134,7 @@ class ArucoTwoMarkersNode(Node):
         super().__init__("aruco_two_markers_node")
 
         # ---- Parameters ----
-        self.declare_parameter("aruco_dictionary", "DICT_4X4_250")
+        self.declare_parameter("aruco_dictionary", "DICT_4X4_50")
         self.declare_parameter("id_a", 1)
         self.declare_parameter("id_b", 2)
         # REAL (known) distance between the two markers' centers, millimeters.
@@ -163,7 +163,9 @@ class ArucoTwoMarkersNode(Node):
         # valid pixels in a (2*w+1)^2 patch around the marker center.
         self.declare_parameter("depth_window", 20)
         # Temporal Moving Average window (frames) on each marker's X/Y/Z.
-        self.declare_parameter("ma_window", 5)
+        # 10 smooths depth jitter on static boxes with little lag; raise for
+        # steadier numbers, lower for faster response.
+        self.declare_parameter("ma_window", 10)
 
         dict_name = str(self.get_parameter("aruco_dictionary").value)
         self._id_a = int(self.get_parameter("id_a").value)

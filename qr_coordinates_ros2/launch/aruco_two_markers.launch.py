@@ -13,7 +13,7 @@ Usage:
         real_distance_mm:=200.0
 
 Options:
-    aruco_dictionary:=DICT_4X4_250     # match your markers (4x4 inner grid)
+    aruco_dictionary:=DICT_4X4_50      # match your markers (4x4 inner grid)
     id_a:=1 id_b:=2                    # the two marker IDs you are using
     real_distance_mm:=200.0            # REAL distance between markers, mm
     emitter_enabled:=1                 # depth projector ON (1) / OFF (0);
@@ -43,8 +43,12 @@ def generate_launch_description():
         "start_camera", default_value="true",
         description="Also start the realsense2_camera driver.")
     declare_aruco_dict = DeclareLaunchArgument(
-        "aruco_dictionary", default_value="DICT_4X4_250",
+        "aruco_dictionary", default_value="DICT_4X4_50",
         description="ArUco dictionary of your markers (4x4 inner grid).")
+    declare_ma_window = DeclareLaunchArgument(
+        "ma_window", default_value="10",
+        description="Temporal moving-average window (frames) on X/Y/Z. "
+                    "Higher = steadier numbers, more lag; lower = faster.")
     declare_id_a = DeclareLaunchArgument(
         "id_a", default_value="1",
         description="First marker ID to track (marker A).")
@@ -107,6 +111,7 @@ def generate_launch_description():
             "id_a": LaunchConfiguration("id_a"),
             "id_b": LaunchConfiguration("id_b"),
             "real_distance_mm": LaunchConfiguration("real_distance_mm"),
+            "ma_window": LaunchConfiguration("ma_window"),
             "image_topic": "/camera/camera/color/image_raw",
             "depth_topic":
                 "/camera/camera/aligned_depth_to_color/image_raw",
@@ -117,6 +122,7 @@ def generate_launch_description():
     return LaunchDescription([
         declare_start_camera,
         declare_aruco_dict,
+        declare_ma_window,
         declare_id_a,
         declare_id_b,
         declare_real_distance,

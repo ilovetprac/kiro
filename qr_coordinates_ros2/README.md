@@ -33,8 +33,14 @@ markers were still detected.
 ```bash
 # id_a/id_b = your two marker IDs; real_distance_mm = the measured gap between
 # their centers (used only for the accuracy readout, not for X/Y/Z).
+# Defaults: aruco_dictionary=DICT_4X4_50, ma_window=10.
 ros2 launch qr_coordinates_ros2 aruco_two_markers.launch.py \
-    aruco_dictionary:=DICT_4X4_250 id_a:=1 id_b:=2 real_distance_mm:=200.0
+    id_a:=5 id_b:=7 real_distance_mm:=300.0
+
+# Override a default if needed (e.g. a different 4x4 set or smoother numbers):
+ros2 launch qr_coordinates_ros2 aruco_two_markers.launch.py \
+    id_a:=5 id_b:=7 real_distance_mm:=300.0 \
+    aruco_dictionary:=DICT_4X4_100 ma_window:=20
 ```
 
 Example line (two markers seen, 200 mm apart):
