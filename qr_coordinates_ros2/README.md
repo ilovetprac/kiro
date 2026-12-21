@@ -18,6 +18,11 @@ distance, slide the camera left/right until the markers drop out; that is the
 horizontal limit at that distance. Pull the camera further back and repeat until
 the markers can no longer be detected.
 
+Detection runs on the **color (RGB)** stream, with depth **aligned to color**.
+The D435 IR imager sees the depth projector's dot pattern and does not render
+flat printed black/white markers reliably, so ArUco fails on IR; the color
+camera sees them normally.
+
 The node tracks **both** markers at once and prints, live, for each one:
 whether it is `SEEN`/`LOST`, its X/Y/Z in mm, and its **horizontal angle** off
 the optical axis (`+` = right). When both are seen it also prints the measured
@@ -44,6 +49,11 @@ returns no value; the node then prints `no depth` for X/Y/Z but keeps the
 horizontal **angle**, so you can still read the left/right sweep limit. Watch
 the `MAX both-seen` line: its `Z` is the farthest distance and `|ang|` the
 widest off-axis angle at which both markers held — that is your envelope.
+
+> `aruco_dictionary` must match how your markers were generated. "Original
+> ArUco" markers (e.g. from chev.me/arucogen) are `DICT_ARUCO_ORIGINAL`, not a
+> `DICT_4X4_*`. If detection shows `LOST` at close range with good lighting,
+> the dictionary is almost certainly wrong.
 
 Topics (under `/aruco_two_markers_node/`): `marker_a/point`, `marker_b/point`
 (PointStamped, m); `marker_a/xy_mm`, `marker_b/xy_mm` (Point, mm);

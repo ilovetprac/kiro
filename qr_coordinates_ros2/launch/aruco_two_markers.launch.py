@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-Launch the D435 (infra1 IR + depth aligned to infra1) and the two-marker ArUco
+Launch the D435 (color RGB + depth aligned to color) and the two-marker ArUco
 node, which prints live X/Y/Z (mm) for TWO markers and the measured 3D distance
 between them vs the real distance you provide.
+
+Detection is on the COLOR stream: the IR imager sees the depth projector's dot
+pattern and does not render flat printed black/white markers reliably, so ArUco
+fails on IR. The color camera sees them normally; depth is aligned to color.
 
 Usage:
     ros2 launch qr_coordinates_ros2 aruco_two_markers.launch.py \
@@ -12,11 +16,13 @@ Options:
     aruco_dictionary:=DICT_4X4_250     # match your markers (4x4 inner grid)
     id_a:=1 id_b:=2                    # the two marker IDs you are using
     real_distance_mm:=200.0            # REAL distance between markers, mm
-    emitter_enabled:=1                 # IR projector ON (1) / OFF (0)
+    emitter_enabled:=1                 # depth projector ON (1) / OFF (0);
+                                       #   affects depth only, not color
     start_camera:=false                # if the camera is already running
 
-NOTE: uses the DEPTH stream. On a Pi 4B give the D435 adequate power (powered
-USB 3.0 hub) or it may brown out — see TROUBLESHOOTING_PI.md.
+NOTE: color + depth draws more USB bandwidth/power than IR-only. On a Pi 4B
+give the D435 adequate power (powered USB 3.0 hub) or it may brown out — see
+TROUBLESHOOTING_PI.md.
 """
 
 from launch import LaunchDescription
@@ -66,15 +72,18 @@ def generate_launch_description():
         ),
         condition=IfCondition(start_camera),
         launch_arguments={
+            # Detect on COLOR, with depth aligned to the color frame so each
+            # marker's color pixel maps to a valid depth for metric X/Y/Z.
             "align_depth.enable": "true",
             "enable_depth": "true",
-            "enable_infra1": "true",
+            "enable_color": "true",
+            "enable_infra1": "false",
             "enable_infra2": "false",
-            "enable_color": "false",
+            # Emitter can stay ON: it only affects depth, not the color image.
             "depth_module.emitter_enabled": emitter_enabled,
             "depth_module.preset": LaunchConfiguration("depth_preset"),
             "depth_module.depth_profile": "640,480,30",
-            "depth_module.infra_profile": "640,480,30",
+            "rgb_camera.color_profile": "640,480,30",
             "enable_gyro": "false",
             "enable_accel": "false",
             "enable_sync": "false",
@@ -94,9 +103,10 @@ def generate_launch_description():
             "id_a": LaunchConfiguration("id_a"),
             "id_b": LaunchConfiguration("id_b"),
             "real_distance_mm": LaunchConfiguration("real_distance_mm"),
-            "ir_topic": "/camera/camera/infra1/image_rect_raw",
-            "depth_topic": "/camera/camera/depth/image_rect_raw",
-            "camera_info_topic": "/camera/camera/infra1/camera_info",
+            "image_topic": "/camera/camera/color/image_raw",
+            "depth_topic":
+                "/camera/camera/aligned_depth_to_color/image_raw",
+            "camera_info_topic": "/camera/camera/color/camera_info",
         }],
     )
 

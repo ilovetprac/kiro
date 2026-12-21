@@ -3,8 +3,15 @@
 aruco_two_markers_node.py
 -------------------------
 ROS 2 (Jazzy) node that detects TWO ArUco markers in the Intel RealSense
-D435's **infrared (IR) stream** and uses the **aligned depth** to deproject
-each marker's center into real-world coordinates relative to the camera.
+D435's **color (RGB) stream** and uses the **depth aligned to color** to
+deproject each marker's center into real-world coordinates relative to the
+camera.
+
+Why color and not IR: the D435 IR imager sees the depth projector's dot
+pattern and does not render flat printed black/white markers reliably, so
+ArUco detection fails on IR. The color camera sees the markers normally.
+Depth is aligned to the color frame so the marker's color pixel maps to a
+valid depth value for metric X/Y/Z.
 
 It prints and publishes LIVE (X, Y, Z) in millimeters for each marker, and
 compares the measured 3D distance between the two markers against the REAL
@@ -44,10 +51,10 @@ Deprojection (pinhole model from camera_info):
 This reuses the exact, field-proven detection + deprojection approach of
 aruco_ir_depth_node.py, extended to track two IDs at once.
 
-Subscribes (independent, sensor-data QoS; latest depth paired with each IR):
-  <ir_topic>           sensor_msgs/Image       infra1 (IR) image
-  <depth_topic>        sensor_msgs/Image       depth in infra1 frame (16UC1 mm)
-  <camera_info_topic>  sensor_msgs/CameraInfo  infra1 intrinsics
+Subscribes (independent, sensor-data QoS; latest depth paired with each image):
+  <image_topic>        sensor_msgs/Image       color (RGB) image, bgr8
+  <depth_topic>        sensor_msgs/Image       depth aligned to color (16UC1 mm)
+  <camera_info_topic>  sensor_msgs/CameraInfo  color intrinsics
 
 Publishes:
   ~/marker_a/point     geometry_msgs/PointStamped  marker A (x,y,z) METERS
@@ -135,12 +142,21 @@ class ArucoTwoMarkersNode(Node):
         # affect X/Y/Z (those come from depth); it only feeds the error readout
         # so you can check how accurate the camera's measurement is.
         self.declare_parameter("real_distance_mm", 0.0)
+        # Detection runs on the COLOR (RGB) stream. The IR imager sees the
+        # depth projector's dot pattern and does not render flat printed
+        # black/white markers reliably, so ArUco fails on IR. The color camera
+        # sees the markers normally. Depth is aligned to color so the SAME
+        # pixel maps to a depth value -> metric X/Y/Z.
+        #   image_topic:       color image (bgr8)
+        #   depth_topic:       depth aligned to color (16UC1, mm)
+        #   camera_info_topic: COLOR intrinsics (match the aligned depth frame)
         self.declare_parameter(
-            "ir_topic", "/camera/camera/infra1/image_rect_raw")
+            "image_topic", "/camera/camera/color/image_raw")
         self.declare_parameter(
-            "depth_topic", "/camera/camera/depth/image_rect_raw")
+            "depth_topic",
+            "/camera/camera/aligned_depth_to_color/image_raw")
         self.declare_parameter(
-            "camera_info_topic", "/camera/camera/infra1/camera_info")
+            "camera_info_topic", "/camera/camera/color/camera_info")
         # How many times per second to PRINT the latest readings.
         self.declare_parameter("print_rate_hz", 10.0)
         # Half-size of the depth sampling window (pixels); depth = median of
@@ -153,7 +169,7 @@ class ArucoTwoMarkersNode(Node):
         self._id_a = int(self.get_parameter("id_a").value)
         self._id_b = int(self.get_parameter("id_b").value)
         self._real_mm = float(self.get_parameter("real_distance_mm").value)
-        ir_topic = self.get_parameter("ir_topic").value
+        image_topic = self.get_parameter("image_topic").value
         depth_topic = self.get_parameter("depth_topic").value
         info_topic = self.get_parameter("camera_info_topic").value
         self._depth_window = int(self.get_parameter("depth_window").value)
@@ -211,7 +227,7 @@ class ArucoTwoMarkersNode(Node):
         self.create_subscription(CameraInfo, info_topic, self._on_info, 10)
         self.create_subscription(
             Image, depth_topic, self._on_depth, SENSOR_QOS)
-        self.create_subscription(Image, ir_topic, self._on_ir, SENSOR_QOS)
+        self.create_subscription(Image, image_topic, self._on_image, SENSOR_QOS)
 
         self.create_timer(3.0, self._heartbeat)
         print_hz = float(self.get_parameter("print_rate_hz").value)
@@ -226,7 +242,7 @@ class ArucoTwoMarkersNode(Node):
             f"  marker A id:   {self._id_a}\n"
             f"  marker B id:   {self._id_b}\n"
             f"  real distance: {real_note}\n"
-            f"  ir:            {ir_topic}\n"
+            f"  image (color): {image_topic}\n"
             f"  depth:         {depth_topic}\n"
             f"  camera_info:   {info_topic}\n"
             "Origin = camera optical axis; marker centered => (0, 0).\n"
@@ -249,8 +265,8 @@ class ArucoTwoMarkersNode(Node):
     def _heartbeat(self):
         if self._frames_seen == 0 and self._depth_rx == 0:
             self.get_logger().warn(
-                "No IR or depth frames yet — is the camera streaming infra1 "
-                "and depth? (needs enable_infra1 + enable_depth)")
+                "No color or depth frames yet — is the camera streaming color "
+                "and aligned depth? (needs enable_color + align_depth)")
 
     def _detect(self, ir_gray):
         """Detect ArUco markers; return dict {id: (u, v)} of centers."""
@@ -287,16 +303,20 @@ class ArucoTwoMarkersNode(Node):
         z = raw / 1000.0 if depth.dtype == np.uint16 else raw
         return z if z > 0.0 else None
 
-    def _on_ir(self, ir_msg):
+    def _on_image(self, img_msg):
         try:
-            ir = self.bridge.imgmsg_to_cv2(
-                ir_msg, desired_encoding="passthrough")
-            if ir.dtype != np.uint8:
-                ir = cv2.convertScaleAbs(ir)
-            if ir.ndim == 3:
-                ir = cv2.cvtColor(ir, cv2.COLOR_BGR2GRAY)
+            # Color stream is bgr8. Convert to grayscale for ArUco. (Still
+            # handles mono input, in case image_topic is pointed at IR.)
+            img = self.bridge.imgmsg_to_cv2(
+                img_msg, desired_encoding="passthrough")
+            if img.dtype != np.uint8:
+                img = cv2.convertScaleAbs(img)
+            if img.ndim == 3:
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            else:
+                gray = img
         except Exception as exc:  # noqa: BLE001
-            self.get_logger().warn(f"cv_bridge (IR) failed: {exc}")
+            self.get_logger().warn(f"cv_bridge (image) failed: {exc}")
             return
 
         self._frames_seen += 1
@@ -304,17 +324,17 @@ class ArucoTwoMarkersNode(Node):
             return
         depth = self._latest_depth  # may be None; detection still works
 
-        centers = self._detect(ir)
+        centers = self._detect(gray)
 
         # --- Each marker: detection drives everything (that is the range
         # signal). Depth adds metric X/Y/Z when available; the horizontal
         # angle is computed from pixels alone so it survives depth dropout.
         self._res_a = self._process_marker(
             self._id_a, centers, depth, self._filt_a,
-            self.point_a_pub, self.xy_a_pub, ir_msg.header)
+            self.point_a_pub, self.xy_a_pub, img_msg.header)
         self._res_b = self._process_marker(
             self._id_b, centers, depth, self._filt_b,
-            self.point_b_pub, self.xy_b_pub, ir_msg.header)
+            self.point_b_pub, self.xy_b_pub, img_msg.header)
 
         both = self._res_a is not None and self._res_b is not None
         self.both_pub.publish(Bool(data=both))
