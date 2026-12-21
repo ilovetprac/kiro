@@ -82,8 +82,12 @@ def generate_launch_description():
             # Emitter can stay ON: it only affects depth, not the color image.
             "depth_module.emitter_enabled": emitter_enabled,
             "depth_module.preset": LaunchConfiguration("depth_preset"),
-            "depth_module.depth_profile": "640,480,30",
-            "rgb_camera.color_profile": "640,480,30",
+            # Do NOT pin a color profile: the RSUSB (libusb) backend on this Pi
+            # rejects rgb_camera.color_profile:=640,480,30 and then skips the
+            # color stream entirely. Letting it default brings color up fine
+            # (verified streaming at ~27 Hz). The node reads camera_info for
+            # intrinsics, so it adapts to whatever color resolution is chosen.
+            # depth profile also left at default to avoid a similar rejection.
             "enable_gyro": "false",
             "enable_accel": "false",
             "enable_sync": "false",
