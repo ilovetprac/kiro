@@ -241,9 +241,9 @@ Pi setup + pairing: `BLUETOOTH_SETUP.md`.
 ros2 launch qr_coordinates_ros2 laser_fine_align.launch.py
 ```
 
-Topics: `/laser_fine_align_node/correction` (Vector3: x,y step intent, z=1 when
-locked), `/laser_fine_align_node/locked` (Bool), `/laser_fine_align_node/status`
-(String). Enter in the `run.sh` terminal, or publishing `std_msgs/Empty` to
+Topics: `/laser_fine_align_node/correction` (Vector3: x,y step intent only —
+z is unused/0.0, the laser stage has no depth), `/laser_fine_align_node/locked`
+(Bool — the centre lock), `/laser_fine_align_node/status` (String). Enter in the `run.sh` terminal, or publishing `std_msgs/Empty` to
 `/laser_fine_align_node/home`, returns the slides to (0,0) and exits.
 
 > Run only ONE stepper node at a time (coarse OR fine): both drive the same pins.

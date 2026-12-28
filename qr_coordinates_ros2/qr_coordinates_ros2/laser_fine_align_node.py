@@ -54,9 +54,13 @@ Home / exit
   ~/home (std_msgs/Empty) while LOCKED returns both axes to (0,0) and exits.
 
 Publishes (so the AGV command layer / logging can watch over ROS 2):
-  ~/correction  geometry_msgs/Vector3   x=+1/0/-1, y=+1/0/-1 (step intent),
-                                        z = 1.0 when locked else 0.0
-  ~/locked      std_msgs/Bool
+  ~/correction  geometry_msgs/Vector3   x=+1/0/-1, y=+1/0/-1 (step intent).
+                                        z is UNUSED (always 0.0) — the laser
+                                        stage has no depth; lock is a separate
+                                        topic. Vector3 is used only because it
+                                        is a standard 2-axis vector type (no
+                                        custom message to build on the Pi).
+  ~/locked      std_msgs/Bool           True when centred on C (the lock)
   ~/status      std_msgs/String         human-readable state line
 
 Install:  sudo apt install -y python3-lgpio python3-serial
@@ -302,6 +306,8 @@ class LaserFineAlignNode(Node):
         self.reader.start()
 
         # ---- Publishers / subscribers ----
+        # correction: x/y step intent only (z unused, always 0.0). Lock is the
+        # separate ~/locked Bool. No depth here — the laser stage is 2-axis.
         self.pub_corr = self.create_publisher(Vector3, "~/correction", 10)
         self.pub_lock = self.create_publisher(Bool, "~/locked", 10)
         self.pub_stat = self.create_publisher(String, "~/status", 10)
@@ -428,9 +434,10 @@ class LaserFineAlignNode(Node):
             return
 
         if self.state == "LOCKED":
-            # Hold position; publish steady lock status.
+            # Hold position; publish steady lock status. correction carries only
+            # x/y step intent (z unused); lock is on the ~/locked topic.
             self.pub_lock.publish(Bool(data=True))
-            self.pub_corr.publish(Vector3(x=0.0, y=0.0, z=1.0))
+            self.pub_corr.publish(Vector3(x=0.0, y=0.0, z=0.0))
             return
 
         # WAITING_LINK / ALIGNING: consume the latest frame with a watchdog.
