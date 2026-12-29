@@ -37,11 +37,8 @@ Safety
 Usage
 =====
     python3 laser_follow.py
-    python3 laser_follow.py --invert-x false           # flip X if it runs away
-    python3 laser_follow.py --step-mm 1                 # finer 1 mm nudges
+    python3 laser_follow.py --invert-x false          # flip an axis
     python3 laser_follow.py --port /dev/rfcomm0 --lit 1500
-
-Defaults: 2 mm per nudge; invert_y=True so hitting the TOP sensor drives DOWN.
 
 Install:  sudo apt install -y python3-lgpio python3-serial
 """
@@ -212,12 +209,12 @@ def main():
     ap.add_argument("--lit", type=int, default=1500,
                     help="per-element 'is lit' threshold (match firmware)")
     ap.add_argument("--steps-per-mm", type=float, default=1600.0)
-    ap.add_argument("--step-mm", type=float, default=2.0,
-                    help="mm moved per nudge (default 2 mm)")
+    ap.add_argument("--step-burst", type=int, default=48,
+                    help="steps per nudge; smaller = finer, slower")
     ap.add_argument("--step-sps", type=int, default=1600)
     ap.add_argument("--max-travel-mm", type=float, default=70.0)
     ap.add_argument("--invert-x", type=_str2bool, default=True)
-    # invert_y=True: when the beam hits the TOP sensor (U), drive DOWN.
+    # invert_y=True: when the beam hits the TOP sensor (U), drive the slide DOWN.
     ap.add_argument("--invert-y", type=_str2bool, default=True)
     ap.add_argument("--signal-timeout", type=float, default=0.3)
     ap.add_argument("--lock-frames", type=int, default=5,
@@ -240,11 +237,8 @@ def main():
     step = Stepper(17, 27, 22, 23, args.steps_per_mm, args.max_travel_mm,
                    args.step_sps, args.invert_x, args.invert_y)
 
-    # Steps per nudge = step-mm * steps-per-mm (2 mm * 1600 = 3200 by default).
-    burst = max(1, int(round(args.step_mm * args.steps_per_mm)))
-
-    print(f"Laser follow (center-seeking, {args.step_mm:g} mm/step). "
-          "Shine the laser on the cross.", flush=True)
+    print("Laser follow (center-seeking). Shine the laser on the cross.",
+          flush=True)
     print("  Slides stop + hold when CENTERED.", flush=True)
     print("  Press ENTER to return to origin (0,0) and exit. Ctrl+C = hard stop.",
           flush=True)
@@ -271,8 +265,8 @@ def main():
                 print("Returning to origin (0,0)...", flush=True)
 
             if state == "HOMING":
-                mx = step.toward_origin("x", burst)
-                my = step.toward_origin("y", burst)
+                mx = step.toward_origin("x", args.step_burst)
+                my = step.toward_origin("y", args.step_burst)
                 if not mx and not my:
                     print("Back at origin (0,0). Exiting.", flush=True)
                     break
@@ -338,10 +332,10 @@ def main():
 
             moved = ""
             if frame["mx"] in ("L", "R"):
-                if step.nudge("x", frame["mx"], burst):
+                if step.nudge("x", frame["mx"], args.step_burst):
                     moved += f" X->{frame['mx']}"
             if frame["my"] in ("U", "D"):
-                if step.nudge("y", frame["my"], burst):
+                if step.nudge("y", frame["my"], args.step_burst):
                     moved += f" Y->{frame['my']}"
             if moved:
                 print("move" + moved, flush=True)
